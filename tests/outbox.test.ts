@@ -31,7 +31,7 @@ function fakeServer(opts: { reject?: (op: Op) => string | null; offline?: () => 
       const pos = op.kind === 'create' || op.kind === 'move' ? op.position : { line: 1, section: 1, slot: 1 };
       return {
         id: op.satkaId, code: codes.get(op.satkaId), size: 'small', status: op.kind === 'process' ? op.status : 'newly_sorted',
-        line_no: pos.line, section: pos.section, slot: pos.slot, last_processed_on: today,
+        line_no: pos?.line ?? null, section: pos?.section ?? null, slot: pos?.slot ?? null, last_processed_on: today,
         archived_at: null, archive_reason: null, created_at: '', updated_at: '',
       };
     },

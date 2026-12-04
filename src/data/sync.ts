@@ -1,5 +1,5 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import type { ErrorCode, Op } from '../domain/satka';
+import { occupiedPolicy, type ErrorCode, type Op } from '../domain/satka';
 import { db, getMeta, setMeta } from './localDb';
 import { eventFromRow, lineFromRow, satkaFromRow, settingsFromRow } from './mappers';
 import { flush, recompute, RejectedError, TransientError, type Transport } from './outbox';
@@ -23,7 +23,7 @@ function rpcCall(op: Op): [string, Record<string, unknown>] {
     case 'create':
       return ['create_satka', {
         p_op_id: op.opId, p_satka_id: op.satkaId, p_size: op.size, p_status: op.status,
-        p_line: op.position.line, p_section: op.position.section, p_slot: op.position.slot,
+        p_line: op.position?.line ?? null, p_section: op.position?.section ?? null, p_slot: op.position?.slot ?? null,
         p_processed_on: op.processedOn, p_performed_at: op.performedAt, p_note: op.note,
       }];
     case 'process':
@@ -34,7 +34,7 @@ function rpcCall(op: Op): [string, Record<string, unknown>] {
     case 'move':
       return ['move_satka', {
         p_op_id: op.opId, p_satka_id: op.satkaId, p_line: op.position.line, p_section: op.position.section,
-        p_slot: op.position.slot, p_performed_at: op.performedAt, p_note: op.note, p_swap: op.swap,
+        p_slot: op.position.slot, p_performed_at: op.performedAt, p_note: op.note, p_occupied: occupiedPolicy(op),
       }];
     case 'archive':
       return ['archive_satka', { p_op_id: op.opId, p_satka_id: op.satkaId, p_reason: op.reason, p_performed_at: op.performedAt, p_note: op.note }];

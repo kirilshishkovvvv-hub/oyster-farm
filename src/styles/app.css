@@ -202,3 +202,17 @@ legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
 @media (min-width: 640px) {
   .page { padding: 20px; }
 }
+
+/* ---------- scan pairing ---------- */
+.banner.success { background: #dcfce7; border-color: #15803d; color: #14532d; font-size: 1.15rem; }
+.scan-step { display: flex; gap: 12px; align-items: flex-start; }
+.scan-step-mark {
+  flex: none; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--border);
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 900;
+}
+.scan-step.done .scan-step-mark { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+
+/* ---------- position labels (fixed on the ropes) ---------- */
+.label.label-position img { width: 45mm; height: 45mm; }
+.label-position .pos-main { font-size: 16pt; font-weight: 900; }
+.label-position .pos-slot { font-size: 11pt; font-weight: 700; }

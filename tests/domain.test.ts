@@ -5,7 +5,7 @@ import { DEFAULT_LINES } from '../src/config/gps';
 import { allPositions, formatPosition, isValidPosition } from '../src/domain/position';
 import { applyOp, DomainError, displayCode, type Op, type Satka } from '../src/domain/satka';
 import { searchSatki } from '../src/domain/search';
-import { normaliseCode, parseScannedText, satkaLink } from '../src/domain/qr';
+import { normaliseCode, parseScan, parseScannedText, positionCode, positionLink, satkaLink } from '../src/domain/qr';
 import { daysBetween, formatDate, isISODate, todayISO } from '../src/domain/dates';
 
 const TODAY = todayISO();
@@ -132,15 +132,38 @@ describe('applyOp', () => {
     expectCode(() => applyOp(mapOf(a), { ...base, kind: 'process', satkaId: 'a', status: 'sorted', size: null, processedOn: '2099-01-01' }), 'INVALID_DATE');
   });
 
-  it('moves, swaps, and refuses occupied targets without swap', () => {
+  it('moves, swaps, and refuses occupied targets unless the user chose', () => {
     const a = satka('a', 'SAT-00001', 1, 1, 1);
     const b = satka('b', 'SAT-00002', 2, 5, 3);
     const to = { line: 2, section: 5, slot: 3 };
-    expectCode(() => applyOp(mapOf(a, b), { ...base, kind: 'move', satkaId: 'a', position: to, swap: false }), 'POSITION_TAKEN');
-    const res = applyOp(mapOf(a, b), { ...base, kind: 'move', satkaId: 'a', position: to, swap: true });
+    expectCode(() => applyOp(mapOf(a, b), { ...base, kind: 'move', satkaId: 'a', position: to, occupied: 'error' }), 'POSITION_TAKEN');
+    const res = applyOp(mapOf(a, b), { ...base, kind: 'move', satkaId: 'a', position: to, occupied: 'swap' });
     expect(res.find((s) => s.id === 'a')!.position).toEqual(to);
     expect(res.find((s) => s.id === 'b')!.position).toEqual({ line: 1, section: 1, slot: 1 });
-    expectCode(() => applyOp(mapOf(a), { ...base, kind: 'move', satkaId: 'a', position: a.position!, swap: false }), 'SAME_POSITION');
+    expectCode(() => applyOp(mapOf(a), { ...base, kind: 'move', satkaId: 'a', position: a.position!, occupied: 'error' }), 'SAME_POSITION');
+  });
+
+  it('can leave the satka already there without a position', () => {
+    const a = satka('a', 'SAT-00001', 1, 1, 1);
+    const b = satka('b', 'SAT-00002', 2, 5, 3);
+    const res = applyOp(mapOf(a, b), { ...base, kind: 'move', satkaId: 'a', position: b.position!, occupied: 'unplace' });
+    expect(res.find((s) => s.id === 'a')!.position).toEqual(b.position);
+    expect(res.find((s) => s.id === 'b')!.position).toBeNull();
+  });
+
+  it('creates a satka without a position and places it later', () => {
+    const op: Op = { ...base, kind: 'create', satkaId: 'n', size: 'spat', status: 'on_land', position: null, processedOn: TODAY };
+    const [n] = applyOp(new Map(), op);
+    expect(n.position).toBeNull();
+    const [placed] = applyOp(mapOf(n), { ...base, kind: 'move', satkaId: 'n', position: { line: 4, section: 7, slot: 2 }, occupied: 'error' });
+    expect(placed.position).toEqual({ line: 4, section: 7, slot: 2 });
+  });
+
+  it('accepts move ops queued by older app versions (swap: boolean)', () => {
+    const a = satka('a', 'SAT-00001', 1, 1, 1);
+    const b = satka('b', 'SAT-00002', 2, 5, 3);
+    const legacy = { ...base, kind: 'move', satkaId: 'a', position: b.position!, swap: true } as unknown as Op;
+    expect(applyOp(mapOf(a, b), legacy).find((s) => s.id === 'b')!.position).toEqual(a.position);
   });
 
   it('archives with a reason and blocks later processing', () => {
@@ -178,6 +201,17 @@ describe('qr', () => {
   });
   it('builds links', () => {
     expect(satkaLink('https://x.github.io/app/#/map', 'SAT-00012')).toBe('https://x.github.io/app/#/s/SAT-00012');
+    expect(positionLink('https://x.github.io/app/#/map', { line: 3, section: 12, slot: 1 })).toBe('https://x.github.io/app/#/p/L3-S12-P1');
+  });
+  it('tells position labels from satka labels', () => {
+    expect(parseScan('https://x.github.io/app/#/p/L3-S12-P1')).toEqual({ kind: 'position', position: { line: 3, section: 12, slot: 1 } });
+    expect(parseScan('l6-s25-p4')).toEqual({ kind: 'position', position: { line: 6, section: 25, slot: 4 } });
+    expect(parseScan('https://x.github.io/app/#/s/SAT-00012')).toEqual({ kind: 'satka', code: 'SAT-00012' });
+    expect(parseScan('12')).toEqual({ kind: 'satka', code: 'SAT-00012' });
+    expect(parseScan('L7-S1-P1')).toBeNull(); // no line 7
+    expect(parseScan('L1-S26-P1')).toBeNull(); // no section 26
+    expect(parseScan('https://x.github.io/app/#/p/garbage')).toBeNull();
+    expect(positionCode({ line: 1, section: 1, slot: 1 })).toBe('L1-S1-P1');
   });
 });
 

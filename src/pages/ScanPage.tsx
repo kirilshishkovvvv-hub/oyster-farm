@@ -1,10 +1,13 @@
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AppBar } from '../components/bits';
+import { usePlaceSatka } from '../components/usePlaceSatka';
+import { useOccupancy, useSatki } from '../data/hooks';
 import { db } from '../data/localDb';
-import { parseScannedText } from '../domain/qr';
-import { t } from '../i18n/bg';
+import { formatPosition, positionKey, type Position } from '../domain/position';
+import { parsePositionCode, parseScan } from '../domain/qr';
+import { displayCode, type Satka } from '../domain/satka';
 
 type CamError = 'insecure' | 'unsupported' | 'denied' | 'notfound' | 'busy' | 'failed';
 
@@ -15,7 +18,7 @@ const CAM_ERROR_TEXT: Record<CamError, { title: string; help: string }> = {
   },
   unsupported: {
     title: 'Този браузър не поддържа камера.',
-    help: 'Използвайте Chrome (Android) или Safari (iPhone), или въведете номера ръчно.',
+    help: 'Използвайте Chrome (Android) или Safari (iPhone), или въведете кодовете ръчно.',
   },
   denied: {
     title: 'Достъпът до камерата е отказан.',
@@ -23,7 +26,7 @@ const CAM_ERROR_TEXT: Record<CamError, { title: string; help: string }> = {
   },
   notfound: {
     title: 'Не е открита камера на устройството.',
-    help: 'Въведете номера на сатката ръчно.',
+    help: 'Въведете кодовете ръчно.',
   },
   busy: {
     title: 'Камерата се използва от друго приложение.',
@@ -31,7 +34,7 @@ const CAM_ERROR_TEXT: Record<CamError, { title: string; help: string }> = {
   },
   failed: {
     title: 'Камерата не можа да се стартира.',
-    help: 'Натиснете „Опитай отново“ или въведете номера ръчно.',
+    help: 'Натиснете „Опитай отново“ или въведете кодовете ръчно.',
   },
 };
 
@@ -83,23 +86,104 @@ async function findCamera(): Promise<{ deviceId: string; cameras: MediaDeviceInf
   return { deviceId: deviceId || cameras[0]?.deviceId || '', cameras };
 }
 
+const REPEAT_MS = 3000; // the same label seen again within this time is ignored
+
+/**
+ * Placing satki at sea: scan the position's label and the satka's label, in
+ * either order. The camera stays on, so a whole line can be done in one go.
+ */
 export default function ScanPage() {
-  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const placeSatka = usePlaceSatka();
+  const occupancy = useOccupancy(useSatki());
   const scanner = useRef<Html5Qrcode | null>(null);
-  const handled = useRef(false);
   const generation = useRef(0);
+  const busy = useRef(false);
+  const lastSeen = useRef({ text: '', at: 0 });
+  // Labels of the pair just placed stay in front of the camera for a moment;
+  // ignore them until a different label is scanned, so nothing is moved twice.
+  const blocked = useRef(new Set<string>());
+  const pendingTexts = useRef<{ position?: string; satka?: string }>({});
+
+  const [pendingPos, setPendingPos] = useState<Position | null>(() => parsePositionCode(params.get('pos') ?? ''));
+  const [pendingSatka, setPendingSatka] = useState<Satka | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [error, setError] = useState<CamError | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [cameraId, setCameraId] = useState<string>('');
   const [running, setRunning] = useState(false);
   const [manual, setManual] = useState('');
 
-  const openCode = useCallback(async (code: string) => {
-    const s = await db.satki.where('code').equals(code).first();
-    if (s) navigate(`/satka/${s.id}`, { replace: true });
-    else setNotice(`Сатка ${code} не е намерена на това устройство. Ако е нова от друг телефон, изчакайте синхронизация.`);
-  }, [navigate]);
+  const clearPending = () => {
+    setPendingPos(null);
+    setPendingSatka(null);
+    pendingTexts.current = {};
+  };
+
+  const place = async (satka: Satka, position: Position) => {
+    busy.current = true;
+    const res = await placeSatka(satka, position);
+    busy.current = false;
+    const texts = pendingTexts.current;
+    blocked.current = new Set([texts.position, texts.satka].filter((x): x is string => !!x));
+    clearPending();
+    if (res === 'placed') {
+      navigator.vibrate?.([80, 60, 80]);
+      setResult({ ok: true, text: `✓ ${displayCode(satka)} → ${formatPosition(position)}` });
+    } else if (res === 'same') {
+      setResult({ ok: true, text: `${displayCode(satka)} вече е на ${formatPosition(position)}.` });
+    } else if (res === 'cancelled') {
+      setResult({ ok: false, text: 'Отказано. Нищо не е променено.' });
+    } else {
+      setResult(null);
+    }
+  };
+
+  const handle = async (text: string) => {
+    const r = parseScan(text);
+    if (!r) {
+      setResult({ ok: false, text: 'Този QR код не е от фермата.' });
+      return;
+    }
+    if (r.kind === 'position') {
+      pendingTexts.current.position = text;
+      if (pendingSatka) return place(pendingSatka, r.position);
+      navigator.vibrate?.(40);
+      setPendingPos(r.position);
+      setResult(null);
+      return;
+    }
+    const satka = await db.satki.where('code').equals(r.code).first();
+    if (!satka) {
+      setResult({ ok: false, text: `Сатка ${r.code} не е намерена на това устройство. Ако е създадена току-що от друг телефон, изчакайте синхронизация.` });
+      return;
+    }
+    if (satka.archivedAt) {
+      setResult({ ok: false, text: `${displayCode(satka)} е архивирана и не може да се поставя.` });
+      return;
+    }
+    pendingTexts.current.satka = text;
+    if (pendingPos) return place(satka, pendingPos);
+    navigator.vibrate?.(40);
+    setPendingSatka(satka);
+    setResult(null);
+  };
+
+  // The camera callback is created once; it always calls the latest handler.
+  const handleRef = useRef(handle);
+  useEffect(() => {
+    handleRef.current = handle;
+  });
+
+  const onScan = useCallback((text: string) => {
+    if (busy.current) return;
+    const now = Date.now();
+    if (text === lastSeen.current.text && now - lastSeen.current.at < REPEAT_MS) return;
+    lastSeen.current = { text, at: now };
+    if (blocked.current.has(text)) return;
+    blocked.current.clear();
+    void handleRef.current(text);
+  }, []);
 
   const stop = useCallback(async () => {
     const sc = scanner.current;
@@ -118,8 +202,6 @@ export default function ScanPage() {
     const myGen = ++generation.current;
     await stop();
     setError(null);
-    setNotice(null);
-    handled.current = false;
     if (!window.isSecureContext) return setError('insecure');
     if (!navigator.mediaDevices?.getUserMedia) return setError('unsupported');
     try {
@@ -137,17 +219,7 @@ export default function ScanPage() {
       await sc.start(
         id || { facingMode: 'environment' },
         { fps: 10, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.75); return { width: s, height: s }; } },
-        (text) => {
-          if (handled.current) return;
-          const code = parseScannedText(text);
-          if (!code) {
-            setNotice('Този QR код не е от сатка.');
-            return;
-          }
-          handled.current = true;
-          navigator.vibrate?.(80);
-          void stop().then(() => openCode(code));
-        },
+        onScan,
         () => { /* no code in this frame */ },
       );
       if (myGen !== generation.current) {
@@ -166,7 +238,7 @@ export default function ScanPage() {
       await stop();
       setError(classify(e));
     }
-  }, [stop, openCode]);
+  }, [stop, onScan]);
 
   useEffect(() => {
     const gen = generation;
@@ -181,28 +253,68 @@ export default function ScanPage() {
 
   const submitManual = (e: FormEvent) => {
     e.preventDefault();
-    const code = parseScannedText(manual);
-    if (!code) return setNotice('Въведете номер, напр. 12 или SAT-00012.');
-    void stop().then(() => openCode(code));
+    if (!manual.trim()) return;
+    blocked.current.clear();
+    void handle(manual.trim());
+    setManual('');
   };
+
+  const occupant = pendingPos ? occupancy.get(positionKey(pendingPos)) : undefined;
 
   return (
     <>
-      <AppBar title={t.nav.scan} />
+      <AppBar title="Сканиране" />
       <div className="page">
         <div id="qr-reader" style={{ width: '100%', minHeight: running ? 280 : 0, background: '#000', borderRadius: 14, overflow: 'hidden' }} />
-        {running && <p className="muted" style={{ margin: 0, textAlign: 'center' }}>Насочете камерата към QR етикета на сатката.</p>}
+        {running && !pendingPos && !pendingSatka && (
+          <p className="muted" style={{ margin: 0, textAlign: 'center' }}>
+            Сканирайте етикета на позицията и етикета на сатката — в произволен ред.
+          </p>
+        )}
+
+        {result && <div className={`banner ${result.ok ? 'success' : 'warn'}`} role="status">{result.text}</div>}
+
+        <div className="card stack" aria-live="polite">
+          <div className={`scan-step ${pendingPos ? 'done' : ''}`}>
+            <span className="scan-step-mark">{pendingPos ? '✓' : '1'}</span>
+            <div>
+              <div className="muted small">Позиция</div>
+              <b>{pendingPos ? formatPosition(pendingPos) : 'сканирайте етикета на позицията'}</b>
+              {pendingPos && (
+                <div className="small">
+                  {occupant
+                    ? <>Сега там: <Link to={`/satka/${occupant.id}`}>{displayCode(occupant)}</Link></>
+                    : 'Свободна позиция'}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className={`scan-step ${pendingSatka ? 'done' : ''}`}>
+            <span className="scan-step-mark">{pendingSatka ? '✓' : '2'}</span>
+            <div>
+              <div className="muted small">Сатка</div>
+              <b>{pendingSatka ? displayCode(pendingSatka) : 'сканирайте етикета на сатката'}</b>
+              {pendingSatka && (
+                <div className="small">
+                  {formatPosition(pendingSatka.position)} · <Link to={`/satka/${pendingSatka.id}`}>Отвори досието</Link>
+                </div>
+              )}
+            </div>
+          </div>
+          {(pendingPos || pendingSatka) && (
+            <button className="btn" onClick={() => { clearPending(); setResult(null); }}>Изчисти и започни отначало</button>
+          )}
+        </div>
+
         {error && (
           <div className="banner danger" role="alert">
             <div>{CAM_ERROR_TEXT[error].title}</div>
             <div style={{ fontWeight: 500, marginTop: 6 }}>{CAM_ERROR_TEXT[error].help}</div>
           </div>
         )}
-        {notice && <div className="banner warn" role="status">{notice}</div>}
         {(error || !running) && error !== 'insecure' && error !== 'unsupported' && (
-          <button className="btn primary" onClick={() => void start()}>📷 Опитай отново</button>
+          <button className="btn primary" onClick={() => void start(cameraId || undefined)}>📷 Опитай отново</button>
         )}
-        {notice && !running && !error && <button className="btn primary" onClick={() => void start(cameraId)}>📷 Сканирай пак</button>}
         {cameras.length > 1 && running && (
           <label className="field">Камера
             <select value={cameraId} onChange={(e) => void start(e.target.value)}>
@@ -212,10 +324,12 @@ export default function ScanPage() {
         )}
 
         <form className="card stack" onSubmit={submitManual}>
-          <label className="field">Или въведете номера ръчно
-            <input type="text" inputMode="numeric" className="big-input" placeholder="напр. 12" value={manual} onChange={(e) => setManual(e.target.value)} />
+          <label className="field">Или въведете код ръчно
+            <input type="text" className="big-input" placeholder="12 или L3-S12-P1" value={manual}
+              autoCapitalize="characters" onChange={(e) => setManual(e.target.value)} />
           </label>
-          <button className="btn">Отвори сатката</button>
+          <span className="muted small">Номер на сатка (напр. 12) или код на позиция от етикета (напр. L3-S12-P1).</span>
+          <button className="btn">Въведи</button>
         </form>
       </div>
     </>

@@ -7,13 +7,19 @@
 - [ ] **GPS check on site.** The owner gave Л2 (buoy 26) and Л5 (buoy 1). Lines 1, 3, 4 and 6 are derived from a regular 3 × 2 grid (`src/config/gps.ts`). Check all six on the real-world map, and correct any that are off under Админ → Ферма и линии.
 - [ ] **Old app data.** The previous app stored data in Claude artifact storage, so it cannot be read from here. If it holds real data, export it and an importer can be written.
 
+## Verified on the live site (2026-10-29)
+- Published at https://kirilshishkovvvv-hub.github.io/oyster-farm/, connected to the Supabase project.
+- On the owner's phone: sign-in, installing the app (logo icon), creating a satka, and scanning its QR code with the camera all worked.
+
 ## Not verified yet
-- **Camera scanning on real phones**, which needs the HTTPS deploy. Check this on Android/Chrome and iPhone/Safari:
-  - It opens the rear camera.
-  - The permission prompt works, and so does the message shown after "Deny".
-  - Scanning a printed label opens the record.
-- **Database scripts.** These have not been run against a real Supabase project yet. Run `supabase/tests/checks.sql` after setup.
+- **The message shown after denying camera access**, on a real phone.
+- **`supabase/tests/checks.sql`** has not been run against the live project (optional self-check).
 - **Sync between two real devices** (Realtime updates and the conflict flow) against Supabase. In demo mode the conflict flow was tested with a simulated second device.
+
+## Placement by scanning (0.3.0)
+- [ ] **Run `supabase/migrations/0004_scan_placement.sql`** in the live Supabase project before publishing 0.3.0. Until then, moves from the new app are refused as a temporary error; they stay queued on the phone and are not lost.
+- [ ] **Label material test:** 5–10 position labels in 2 materials, for a month at sea, before ordering all 600 (see DECISIONS 25).
+- [ ] **Scanning in real conditions** (sunlight, wet labels, rocking boat) is not tested yet. In demo mode, placing, the occupied-position question and position labels were tested with manual code entry.
 
 ## Known limitations
 - **Free-tier Supabase pauses a project after 7 days without any requests.** Daily use prevents this. If it happens, press "Restore" in the dashboard.
@@ -22,7 +28,8 @@
 - **History older than 180 days is not stored on the phone.** "Покажи цялата история" loads it when online.
 - **Map tiles are cached only for areas already viewed online.** Offline, the map shows only areas that were loaded before.
 - **Admin actions need a connection.** These are users, lines, settings and export; corrections can be queued offline.
-- **Git for Windows is not installed on the development PC.** The installer needs an administrator prompt, which was cancelled. Install it, or use GitHub Desktop, before publishing.
+- **Publishing uses GitHub Desktop** (Git for Windows is not installed). After a change: Commit, then Push origin; the Deploy workflow rebuilds the site in about 3 minutes.
+- **Nightly database backup is not switched on yet.** It needs two GitHub secrets and the `BACKUP_ENABLED` variable (see BACKUP.md). Until then, use Админ → Резервно копие weekly.
 
 ## Problems in the old app (`legacy/`), fixed by this build
 1. All data was one JSON blob in artifact storage, so two devices saving at once overwrote each other. There was no real database, authentication, backups or offline sync.

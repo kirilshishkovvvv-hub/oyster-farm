@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — 2026-12-04
+- **Placement by scanning.** Each position has its own QR label (`L3-S12-P1`). Scanning a position label and a satka label, in either order, puts the satka there. The camera stays on for the next pair, with vibration and a green confirmation. Manual entry accepts both kinds of code.
+- **Satki without a position** („на брега“). New satki can be created on shore, one or many at once, labelled, and placed at sea later. Inventory shows them under „Без позиция“.
+- **Occupied position: the app always asks.** Choices are swap (when the mover had a position), leave the other satka without a position, or cancel. The same question appears in the scanner and in Премести.
+- **Position page** (`#/p/L3-S12-P1`) for position labels scanned with the phone's own camera.
+- **Position labels** under QR етикети → Позиции: 100 labels per line, 45 mm, readable text under each code. All QR codes now use error correction H.
+- **Database:** new migration `0004_scan_placement.sql`. `create_satka` accepts no position, and `move_satka` takes `p_occupied` instead of `p_swap`. It must be run in Supabase before publishing this version.
+
 ## 0.2.6 — 2026-10-29
 - **Install the app**: a „Инсталирай приложението“ button on the home and login screens. Chrome/Edge open the install dialog (desktop shortcut on Windows/Mac, home-screen icon on Android); on iPhone it shows the Safari steps. Hidden once installed.
 - App icons made from the company logo (`assets/logo.png`): `public/pwa-192.png`, `pwa-512.png`, `apple-touch-icon.png`, `favicon.png`. Regenerate with `powershell -ExecutionPolicy Bypass -File scripts\make-icons.ps1`.

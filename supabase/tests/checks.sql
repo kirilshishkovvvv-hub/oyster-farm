@@ -32,7 +32,7 @@ end $$;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
 do $$
 declare
-  s1 public.satki; s2 public.satki; s3 public.satki; r public.satki;
+  s1 public.satki; s2 public.satki; s3 public.satki; s4 public.satki; r public.satki;
 begin
   if exists (select 1 from public.satki where line_no = 6 and section = 25 and archived_at is null) then
     raise exception 'Line 6 section 25 must be empty to run the checks';
@@ -72,14 +72,23 @@ begin
   s2 := public.create_satka(gen_random_uuid(), '20000000-0000-0000-0000-000000000002',
                             'spat', 'sorted', 6::smallint, 25::smallint, 2::smallint, current_date, now(), '');
   begin
-    perform public.move_satka(gen_random_uuid(), s1.id, 6::smallint, 25::smallint, 2::smallint, now(), '', false);
+    perform public.move_satka(gen_random_uuid(), s1.id, 6::smallint, 25::smallint, 2::smallint, now(), '', 'error');
     raise exception 'expected POSITION_TAKEN';
   exception when others then
     assert sqlerrm = 'POSITION_TAKEN', 'move onto occupied slot rejected: ' || sqlerrm;
   end;
-  r := public.move_satka(gen_random_uuid(), s1.id, 6::smallint, 25::smallint, 2::smallint, now(), '', true);
+  r := public.move_satka(gen_random_uuid(), s1.id, 6::smallint, 25::smallint, 2::smallint, now(), '', 'swap');
   assert r.slot = 2, 'swap moved s1';
   assert (select slot from public.satki where id = s2.id) = 1, 'swap moved s2 into s1''s old slot';
+
+  -- created on shore without a position, then placed by scanning; the user
+  -- chose to leave the satka already there without a position (0004)
+  s4 := public.create_satka(gen_random_uuid(), '20000000-0000-0000-0000-000000000004',
+                            'small', 'on_land', null::smallint, null::smallint, null::smallint, current_date, now(), '');
+  assert s4.line_no is null and s4.code ~ '^SAT-', 'created without a position, code issued';
+  r := public.move_satka(gen_random_uuid(), s4.id, 6::smallint, 25::smallint, 2::smallint, now(), '', 'unplace');
+  assert r.line_no = 6 and r.section = 25 and r.slot = 2, 'satka placed on the scanned position';
+  assert (select line_no from public.satki where id = s1.id) is null, 'previous satka left without a position';
 
   -- worker cannot correct
   begin

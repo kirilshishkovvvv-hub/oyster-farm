@@ -8,9 +8,24 @@ interface ConfirmOptions {
   danger?: boolean;
 }
 
+export interface Choice<T extends string> {
+  value: T;
+  label: string;
+  primary?: boolean;
+  danger?: boolean;
+}
+
+interface ChooseOptions<T extends string> {
+  title: string;
+  text?: string;
+  choices: Choice<T>[];
+}
+
 interface UiValue {
   toast(message: string, kind?: 'info' | 'error'): void;
   confirm(opts: ConfirmOptions): Promise<boolean>;
+  /** Several big buttons plus Отказ. Resolves to the chosen value, or null for Отказ. */
+  choose<T extends string>(opts: ChooseOptions<T>): Promise<T | null>;
 }
 
 const UiContext = createContext<UiValue | null>(null);
@@ -21,10 +36,17 @@ export function useUi(): UiValue {
   return v;
 }
 
-/** Toast messages and a bottom confirmation sheet, shared by all pages. */
+interface Sheet {
+  title: string;
+  text?: string;
+  choices: Choice<string>[];
+  resolve(value: string | null): void;
+}
+
+/** Toast messages and a bottom sheet for confirmations and choices, shared by all pages. */
 export function UiProvider({ children }: { children: ReactNode }) {
   const [toastMsg, setToastMsg] = useState<{ text: string; kind: 'info' | 'error' } | null>(null);
-  const [sheet, setSheet] = useState<(ConfirmOptions & { resolve(ok: boolean): void }) | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
   const toast = useCallback((text: string, kind: 'info' | 'error' = 'info') => {
@@ -33,14 +55,30 @@ export function UiProvider({ children }: { children: ReactNode }) {
     timer.current = window.setTimeout(() => setToastMsg(null), kind === 'error' ? 5000 : 3000);
   }, []);
 
-  const confirm = useCallback((opts: ConfirmOptions) => new Promise<boolean>((resolve) => setSheet({ ...opts, resolve })), []);
+  const choose = useCallback(
+    <T extends string>(opts: ChooseOptions<T>) =>
+      new Promise<T | null>((resolve) => setSheet({ ...opts, resolve: resolve as (v: string | null) => void })),
+    [],
+  );
 
-  const value = useMemo(() => ({ toast, confirm }), [toast, confirm]);
-  const close = (ok: boolean) => {
-    sheet?.resolve(ok);
+  const confirm = useCallback(
+    async (opts: ConfirmOptions) =>
+      (await choose({
+        title: opts.title,
+        text: opts.text,
+        choices: [{ value: 'ok', label: opts.okLabel ?? t.confirm, primary: !opts.danger, danger: opts.danger }],
+      })) === 'ok',
+    [choose],
+  );
+
+  const value = useMemo(() => ({ toast, confirm, choose }), [toast, confirm, choose]);
+  const close = (v: string | null) => {
+    sheet?.resolve(v);
     setSheet(null);
   };
 
+  // One choice: Отказ and the choice side by side. Several: stacked, Отказ last.
+  const single = sheet?.choices.length === 1;
   return (
     <UiContext.Provider value={value}>
       {children}
@@ -50,15 +88,19 @@ export function UiProvider({ children }: { children: ReactNode }) {
         </div>
       )}
       {sheet && (
-        <div className="sheet-backdrop" onClick={() => close(false)}>
+        <div className="sheet-backdrop" onClick={() => close(null)}>
           <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={(e) => e.stopPropagation()}>
             <h2 id="sheet-title">{sheet.title}</h2>
             {sheet.text && <p className="muted" style={{ margin: 0 }}>{sheet.text}</p>}
-            <div className="grid2">
-              <button className="btn" onClick={() => close(false)}>{t.cancel}</button>
-              <button className={`btn ${sheet.danger ? 'danger' : 'primary'}`} onClick={() => close(true)} autoFocus>
-                {sheet.okLabel ?? t.confirm}
-              </button>
+            <div className={single ? 'grid2' : 'stack'}>
+              {single && <button className="btn" onClick={() => close(null)}>{t.cancel}</button>}
+              {sheet.choices.map((c, i) => (
+                <button key={c.value} className={`btn ${c.danger ? 'danger' : c.primary ? 'primary' : ''}`}
+                  onClick={() => close(c.value)} autoFocus={i === 0}>
+                  {c.label}
+                </button>
+              ))}
+              {!single && <button className="btn" onClick={() => close(null)}>{t.cancel}</button>}
             </div>
           </div>
         </div>

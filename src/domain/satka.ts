@@ -37,11 +37,21 @@ export interface SatkaSnapshot {
   archiveReason: string | null;
 }
 
+/**
+ * What to do when a satka is moved onto a position that another satka holds.
+ * The user is always asked; this carries their answer.
+ *   error   refuse the move
+ *   swap    the other satka takes the mover's old position
+ *   unplace the other satka is left without a position
+ */
+export type OccupiedPolicy = 'error' | 'swap' | 'unplace';
+
 /** A change made by a user; queued in the outbox and replayed on the server. */
 export type Op =
-  | { kind: 'create'; opId: string; satkaId: string; size: Size; status: Status; position: Position; processedOn: string; performedAt: string; note: string }
+  // position null = created without a position (on shore), placed later.
+  | { kind: 'create'; opId: string; satkaId: string; size: Size; status: Status; position: Position | null; processedOn: string; performedAt: string; note: string }
   | { kind: 'process'; opId: string; satkaId: string; status: Status; size: Size | null; processedOn: string; performedAt: string; note: string }
-  | { kind: 'move'; opId: string; satkaId: string; position: Position; swap: boolean; performedAt: string; note: string }
+  | { kind: 'move'; opId: string; satkaId: string; position: Position; occupied: OccupiedPolicy; performedAt: string; note: string }
   | { kind: 'archive'; opId: string; satkaId: string; reason: string; performedAt: string; note: string }
   | { kind: 'correct'; opId: string; satkaId: string; size: Size; status: Status; processedOn: string; reason: string };
 
@@ -73,6 +83,12 @@ export function occupantAt(satki: Iterable<Satka>, pos: Position): Satka | undef
   return undefined;
 }
 
+/** Move ops queued by app versions before 2026-12 carried `swap: boolean` instead. */
+export function occupiedPolicy(op: Extract<Op, { kind: 'move' }>): OccupiedPolicy {
+  const o = op as { occupied?: OccupiedPolicy; swap?: boolean };
+  return o.occupied ?? (o.swap ? 'swap' : 'error');
+}
+
 function checkDate(d: string) {
   if (!isISODate(d) || d < '2000-01-01' || d > todayISO(new Date(Date.now() + 86400000))) throw new DomainError('INVALID_DATE');
 }
@@ -94,9 +110,11 @@ export function applyOp(satki: ReadonlyMap<string, Satka>, op: Op, nowISO: strin
     case 'create': {
       const existing = satki.get(op.satkaId);
       if (existing) return [];
-      if (!isValidPosition(op.position)) throw new DomainError('INVALID_POSITION');
+      if (op.position !== null) {
+        if (!isValidPosition(op.position)) throw new DomainError('INVALID_POSITION');
+        if (occupantAt(satki.values(), op.position)) throw new DomainError('POSITION_TAKEN');
+      }
       checkDate(op.processedOn);
-      if (occupantAt(satki.values(), op.position)) throw new DomainError('POSITION_TAKEN');
       return [{
         id: op.satkaId, code: null, size: op.size, status: op.status, position: op.position,
         lastProcessedOn: op.processedOn, archivedAt: null, archiveReason: null, createdAt: nowISO, updatedAt: nowISO,
@@ -114,10 +132,13 @@ export function applyOp(satki: ReadonlyMap<string, Satka>, op: Op, nowISO: strin
       const s = get(op.satkaId);
       if (!isActive(s)) throw new DomainError('ARCHIVED');
       if (samePosition(s.position, op.position)) throw new DomainError('SAME_POSITION');
+      const policy = occupiedPolicy(op);
       const other = occupantAt(satki.values(), op.position);
-      if (other && !op.swap) throw new DomainError('POSITION_TAKEN');
+      if (other && policy === 'error') throw new DomainError('POSITION_TAKEN');
       const moved = touch(s, { position: op.position });
-      return other ? [moved, touch(other, { position: s.position })] : [moved];
+      if (!other) return [moved];
+      // Swapping with a satka that had no position leaves the other one without a position too.
+      return [moved, touch(other, { position: policy === 'swap' ? s.position : null })];
     }
     case 'archive': {
       if (!op.reason.trim()) throw new DomainError('REASON_REQUIRED');

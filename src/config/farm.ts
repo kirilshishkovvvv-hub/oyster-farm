@@ -40,6 +40,7 @@ export const SLOT_LAYOUT: Record<number, { side: 'west' | 'east'; alongFrac: num
 export const SLOT_NAMES: Record<number, string> = {
   1: 'Горна лява', 2: 'Долна лява', 3: 'Горна дясна', 4: 'Долна дясна',
 };
+export const SLOT_SHORT: Record<number, string> = { 1: 'ГЛ', 2: 'ДЛ', 3: 'ГД', 4: 'ДД' };
 /** Distance of a satka from the rope, metres (to the side). */
 export const CAGE_OFFSET_M = 1.3;
 

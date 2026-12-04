@@ -14,7 +14,13 @@ import { formatPosition, isValidPosition, positionKey, type Position } from '../
 import type { Op } from '../domain/satka';
 import { errorText, t } from '../i18n/bg';
 
-/** Add new or replacement satki: one at a time, or many at once. */
+type Where = 'unplaced' | 'placed';
+
+/**
+ * Add new or replacement satki: one at a time, or many at once. Normally they
+ * are created on shore without a position, labelled, and placed at sea by
+ * scanning; they can also be put on a position straight away.
+ */
 export function AddPage() {
   const [params] = useSearchParams();
   const fromMap = params.has('line');
@@ -36,6 +42,25 @@ export function AddPage() {
   );
 }
 
+function WherePicker({ value, onChange, placedLabel }: { value: Where; onChange(w: Where): void; placedLabel: string }) {
+  return (
+    <fieldset>
+      <legend>Къде е сатката?</legend>
+      <div className="stack">
+        <button type="button" className={`btn ${value === 'unplaced' ? 'primary selected' : ''}`} aria-pressed={value === 'unplaced'} onClick={() => onChange('unplaced')}>
+          На брега — без позиция
+        </button>
+        <button type="button" className={`btn ${value === 'placed' ? 'primary selected' : ''}`} aria-pressed={value === 'placed'} onClick={() => onChange('placed')}>
+          {placedLabel}
+        </button>
+      </div>
+      {value === 'unplaced' && (
+        <span className="muted small">Отпечатайте етикета и поставете сатката в морето, като сканирате етикета на позицията и на сатката.</span>
+      )}
+    </fieldset>
+  );
+}
+
 function AddOne() {
   const [params] = useSearchParams();
   const occupancy = useOccupancy(useSatki());
@@ -44,22 +69,25 @@ function AddOne() {
   const navigate = useNavigate();
 
   const fromUrl = { line: Number(params.get('line')), section: Number(params.get('section')), slot: Number(params.get('slot')) };
-  const [pos, setPos] = useState<Position | null>(isValidPosition(fromUrl) ? fromUrl : null);
+  const urlPos = isValidPosition(fromUrl) ? fromUrl : null;
+  const [where, setWhere] = useState<Where>(urlPos ? 'placed' : 'unplaced');
+  const [pos, setPos] = useState<Position | null>(urlPos);
   const [size, setSize] = useState<Size | null>(null);
   const [status, setStatus] = useState<Status>('newly_sorted');
   const [date, setDate] = useState(todayISO());
 
   const value = pos ?? firstFree(occupancy, 1) ?? { line: 1, section: 1, slot: 1 };
-  const taken = occupancy.has(positionKey(value));
+  const position = where === 'placed' ? value : null;
+  const taken = position !== null && occupancy.has(positionKey(position));
 
   const save = async () => {
     if (!size) return toast('Изберете размер.', 'error');
-    const ok = await confirm({ title: t.nav.add, text: `${SIZE_INFO[size].label} · ${formatPosition(value)}` });
+    const ok = await confirm({ title: t.nav.add, text: `${SIZE_INFO[size].label} · ${formatPosition(position)}` });
     if (!ok) return;
     const satkaId = newId();
     try {
       toast(await perform({
-        kind: 'create', opId: newId(), satkaId, size, status, position: value, processedOn: date, performedAt: nowISO(), note: '',
+        kind: 'create', opId: newId(), satkaId, size, status, position, processedOn: date, performedAt: nowISO(), note: '',
       }, userName));
       navigate(`/satka/${satkaId}`, { replace: true });
     } catch (e) {
@@ -70,7 +98,8 @@ function AddOne() {
   return (
     <>
       <h2 style={{ fontSize: '1.05rem' }}>1. Къде?</h2>
-      <PositionPicker value={value} onChange={setPos} occupancy={occupancy} />
+      <WherePicker value={where} onChange={setWhere} placedLabel="Направо на позиция" />
+      {where === 'placed' && <PositionPicker value={value} onChange={setPos} occupancy={occupancy} />}
       {taken && <div className="banner danger">{t.errors.POSITION_TAKEN}</div>}
       <h2 style={{ fontSize: '1.05rem' }}>2. Какво?</h2>
       <SizePicker value={size} onChange={setSize} />
@@ -85,12 +114,16 @@ function AddOne() {
   );
 }
 
+const MAX_UNPLACED = 200;
+
 function AddMany() {
   const occupancy = useOccupancy(useSatki());
   const { userName } = useAuth();
   const { toast, confirm } = useUi();
   const navigate = useNavigate();
 
+  const [where, setWhere] = useState<Where>('unplaced');
+  const [count, setCount] = useState('10');
   const [line, setLine] = useState(1);
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(SECTION_COUNT);
@@ -113,62 +146,77 @@ function AddMany() {
     return { free, skipped };
   }, [line, lo, hi, slots, occupancy]);
 
+  const n = Number(count);
+  const countValid = Number.isInteger(n) && n >= 1 && n <= MAX_UNPLACED;
+  const positions: (Position | null)[] = where === 'placed' ? free : countValid ? Array<null>(n).fill(null) : [];
+
   const toggleSlot = (s: number) => setSlots(slots.includes(s) ? slots.filter((x) => x !== s) : [...slots, s].sort());
 
   const save = async () => {
     if (!size) return toast('Изберете размер.', 'error');
-    if (!free.length) return toast('Няма свободни позиции в избрания участък.', 'error');
+    if (where === 'unplaced' && !countValid) return toast(`Броят трябва да е между 1 и ${MAX_UNPLACED}.`, 'error');
+    if (!positions.length) return toast('Няма свободни позиции в избрания участък.', 'error');
     const ok = await confirm({
-      title: `Създаване на ${free.length} сатки`,
-      text: `${SIZE_INFO[size].label} · Линия ${line}, секции ${lo}–${hi}, позиции ${slots.join(', ')}.` +
-        (skipped ? ` ${skipped} заети позиции се пропускат.` : '') + ' Всяка сатка получава собствен номер.',
+      title: `Създаване на ${positions.length} сатки`,
+      text: where === 'placed'
+        ? `${SIZE_INFO[size].label} · Линия ${line}, секции ${lo}–${hi}.` + (skipped ? ` ${skipped} заети позиции се пропускат.` : '') + ' Всяка сатка получава собствен номер.'
+        : `${SIZE_INFO[size].label} · без позиция. Всяка сатка получава собствен номер; после отпечатайте етикетите им.`,
     });
     if (!ok) return;
     const performedAt = nowISO();
-    const ops: Op[] = free.map((position) => ({
+    const ops: Op[] = positions.map((position) => ({
       kind: 'create', opId: newId(), satkaId: newId(), size, status, position, processedOn: date, performedAt, note: '',
     }));
     const saved = await performMany(ops, userName);
     toast(`Създадени ${saved} сатки.${isOnline() ? '' : ' Номерата ще дойдат при синхронизация.'}`);
-    navigate(`/map`, { replace: true });
+    navigate(where === 'placed' ? '/map' : '/labels?unplaced=1', { replace: true });
   };
 
   const sectionOptions = Array.from({ length: SECTION_COUNT }, (_, i) => i + 1);
   return (
     <>
-      <LinePicker value={line} onChange={setLine} />
-      <div className="grid2">
-        <label className="field">От секция
-          <select value={from} onChange={(e) => setFrom(Number(e.target.value))}>
-            {sectionOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+      <WherePicker value={where} onChange={setWhere} placedLabel="Направо на линия (по позиции)" />
+      {where === 'unplaced' ? (
+        <label className="field">Брой сатки
+          <input type="number" inputMode="numeric" min={1} max={MAX_UNPLACED} value={count} onChange={(e) => setCount(e.target.value)} />
         </label>
-        <label className="field">До секция
-          <select value={to} onChange={(e) => setTo(Number(e.target.value))}>
-            {sectionOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </label>
-      </div>
-      <fieldset>
-        <legend>Позиции във всяка секция</legend>
-        <div className="slot-grid">
-          {Array.from({ length: SLOTS_PER_SECTION }, (_, i) => i + 1).map((s) => (
-            <button key={s} type="button" className={`btn ${slots.includes(s) ? 'primary' : ''}`} aria-pressed={slots.includes(s)} onClick={() => toggleSlot(s)}>
-              {slots.includes(s) ? '✓ ' : ''}{SLOT_NAMES[s]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      ) : (
+        <>
+          <LinePicker value={line} onChange={setLine} />
+          <div className="grid2">
+            <label className="field">От секция
+              <select value={from} onChange={(e) => setFrom(Number(e.target.value))}>
+                {sectionOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+            <label className="field">До секция
+              <select value={to} onChange={(e) => setTo(Number(e.target.value))}>
+                {sectionOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+          </div>
+          <fieldset>
+            <legend>Позиции във всяка секция</legend>
+            <div className="slot-grid">
+              {Array.from({ length: SLOTS_PER_SECTION }, (_, i) => i + 1).map((s) => (
+                <button key={s} type="button" className={`btn ${slots.includes(s) ? 'primary' : ''}`} aria-pressed={slots.includes(s)} onClick={() => toggleSlot(s)}>
+                  {slots.includes(s) ? '✓ ' : ''}{SLOT_NAMES[s]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      )}
       <SizePicker value={size} onChange={setSize} />
       <StatusPicker value={status} onChange={setStatus} />
       <label className="field">{t.fields.lastProcessed}
         <input type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} />
       </label>
       <div className="banner info">
-        Ще бъдат създадени <b>{free.length}</b> сатки{skipped ? ` (${skipped} заети позиции се пропускат)` : ''}.
+        Ще бъдат създадени <b>{positions.length}</b> сатки{where === 'placed' && skipped ? ` (${skipped} заети позиции се пропускат)` : ''}.
       </div>
-      <button className="btn primary" disabled={!size || !free.length} onClick={() => void save()}>
-        ➕ Създай {free.length} сатки
+      <button className="btn primary" disabled={!size || !positions.length} onClick={() => void save()}>
+        ➕ Създай {positions.length} сатки
       </button>
     </>
   );

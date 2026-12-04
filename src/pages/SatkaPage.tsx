@@ -71,12 +71,12 @@ export function SatkaPage() {
             </button>
             {panel === 'process' && <ProcessPanel satka={satka} onDone={done} />}
             <button className="btn big" onClick={() => navigate(`/satka/${satka.id}/move`)}>
-              <span className="ico">↔️</span>{t.actions.move}
+              <span className="ico">↔️</span>{satka.position ? t.actions.move : 'Постави на позиция'}
             </button>
           </>
         )}
-        <div className="grid2">
-          <Link className="btn" to={`/map?focus=${satka.id}`}>🗺️ {t.actions.showOnMap}</Link>
+        <div className={satka.position ? 'grid2' : 'stack'}>
+          {satka.position && <Link className="btn" to={`/map?focus=${satka.id}`}>🗺️ {t.actions.showOnMap}</Link>}
           <button className="btn" onClick={() => toggle('qr')}>🔳 {t.actions.showQr}</button>
         </div>
         {panel === 'qr' && (

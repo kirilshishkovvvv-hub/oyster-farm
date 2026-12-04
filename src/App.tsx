@@ -20,6 +20,7 @@ const MapPage = lazy(() => import('./pages/MapPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const LabelsPage = lazy(() => import('./pages/LabelsPage'));
 const ScanPage = lazy(() => import('./pages/ScanPage'));
+const PositionPage = lazy(() => import('./pages/PositionPage'));
 
 function AdminOnly({ children }: { children: ReactNode }) {
   const { isAdmin } = useAuth();
@@ -37,6 +38,7 @@ function Gate() {
         <Route path="/search" element={<SearchPage />} />
         <Route path="/scan" element={<ScanPage />} />
         <Route path="/s/:code" element={<SatkaByCode />} />
+        <Route path="/p/:code" element={<PositionPage />} />
         <Route path="/satka/:id" element={<SatkaPage />} />
         <Route path="/satka/:id/move" element={<MovePage />} />
         <Route path="/add" element={<AddPage />} />

@@ -17,6 +17,8 @@ function byPosition(a: Satka, b: Satka) {
   return pa.line - pb.line || pa.section - pb.section || pa.slot - pb.slot;
 }
 
+const UNPLACED = -1; // line filter value for satki without a position
+
 export function InventoryPage() {
   const loaded = useSatki();
   const satki = useMemo(() => loaded ?? [], [loaded]);
@@ -29,13 +31,14 @@ export function InventoryPage() {
   const today = todayISO();
   const filtered = useMemo(() => satki
     .filter((s) => (archived === 'active' ? !s.archivedAt : !!s.archivedAt))
-    .filter((s) => !line || s.position?.line === line)
+    .filter((s) => !line || (line === UNPLACED ? !s.position : s.position?.line === line))
     .filter((s) => !size || s.size === size)
     .filter((s) => !status || s.status === status)
     .filter((s) => !olderThan || daysBetween(s.lastProcessedOn, today) >= olderThan)
     .sort(byPosition), [satki, archived, line, size, status, olderThan, today]);
 
   const active = satki.filter((s) => !s.archivedAt);
+  const placed = active.filter((s) => s.position).length;
   const counts = SIZES.map((sz) => [sz, filtered.filter((s) => s.size === sz).length] as const);
 
   return (
@@ -44,8 +47,10 @@ export function InventoryPage() {
       <div className="page">
         <div className="card">
           <dl className="info">
-            <dt>Активни сатки</dt><dd>{active.length} / {POSITION_COUNT}</dd>
-            <dt>Свободни позиции</dt><dd>{POSITION_COUNT - active.length}</dd>
+            <dt>Активни сатки</dt><dd>{active.length}</dd>
+            <dt>На позиция</dt><dd>{placed} / {POSITION_COUNT}</dd>
+            <dt>Без позиция (на брега)</dt><dd>{active.length - placed}</dd>
+            <dt>Свободни позиции</dt><dd>{POSITION_COUNT - placed}</dd>
             <dt>Архивирани</dt><dd>{satki.length - active.length}</dd>
           </dl>
         </div>
@@ -54,6 +59,7 @@ export function InventoryPage() {
           <label className="field">{t.fields.line}
             <select value={line} onChange={(e) => setLine(Number(e.target.value))}>
               <option value={0}>Всички</option>
+              <option value={UNPLACED}>Без позиция</option>
               {Array.from({ length: LINE_COUNT }, (_, i) => <option key={i} value={i + 1}>{t.fields.line} {i + 1}</option>)}
             </select>
           </label>

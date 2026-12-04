@@ -75,7 +75,9 @@ function FailedOp({ entry, label }: { entry: OutboxEntry; label: string }) {
   const op = entry.op;
   const canRepick = entry.error === 'POSITION_TAKEN' && (op.kind === 'create' || op.kind === 'move');
   const [picking, setPicking] = useState(false);
-  const [pos, setPos] = useState<Position>(op.kind === 'create' || op.kind === 'move' ? op.position : { line: 1, section: 1, slot: 1 });
+  const [pos, setPos] = useState<Position>(
+    (op.kind === 'create' || op.kind === 'move') && op.position ? op.position : { line: 1, section: 1, slot: 1 },
+  );
 
   const doRetry = async (edited?: typeof op) => {
     await retry(entry.seq!, edited);

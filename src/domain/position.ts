@@ -1,4 +1,4 @@
-import { LINE_COUNT, SECTION_COUNT, SLOTS_PER_SECTION, SLOT_NAMES } from '../config/farm';
+import { LINE_COUNT, SECTION_COUNT, SLOTS_PER_SECTION, SLOT_NAMES, SLOT_SHORT } from '../config/farm';
 
 /**
  * A place for one satka: line 1–6 (west → east), section 1–25 (the gap
@@ -28,16 +28,16 @@ export function samePosition(a: Position | null | undefined, b: Position | null 
   return !!a && !!b && a.line === b.line && a.section === b.section && a.slot === b.slot;
 }
 
-/** "Линия 3 · Секция 12 · Позиция 2" */
+/** "Линия 3 · Секция 12 · Долна лява"; a satka without a position shows "Без позиция". */
 export function formatPosition(p: Position | null | undefined): string {
-  if (!p) return '—';
+  if (!p) return 'Без позиция';
   return `Линия ${p.line} · Секция ${p.section} · ${SLOT_NAMES[p.slot]}`;
 }
 
-/** Compact form for tight spaces: "Л3 · С12 · П2" */
+/** Compact form for tight spaces: "Л3 · С12 · ДЛ" */
 export function formatPositionShort(p: Position | null | undefined): string {
-  if (!p) return '—';
-  return `Л${p.line} · С${p.section} · П${p.slot}`;
+  if (!p) return 'без позиция';
+  return `Л${p.line} · С${p.section} · ${SLOT_SHORT[p.slot]}`;
 }
 
 /** Section N lies between buoy N and buoy N+1. */
