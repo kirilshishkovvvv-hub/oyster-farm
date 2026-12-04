@@ -33,7 +33,7 @@ export function StatusPicker({ value, onChange }: { value: Status | null; onChan
   return (
     <fieldset>
       <legend>{t.fields.status}</legend>
-      <div className="stack">
+      <div className="grid2">
         {STATUSES.map((s) => (
           <button key={s} type="button" className={`btn ${value === s ? 'primary selected' : ''}`} aria-pressed={value === s} onClick={() => onChange(s)}>
             {STATUS_LABEL[s]}

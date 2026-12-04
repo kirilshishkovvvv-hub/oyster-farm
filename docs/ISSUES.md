@@ -16,10 +16,15 @@
 - **`supabase/tests/checks.sql`** has not been run against the live project (optional self-check).
 - **Sync between two real devices** (Realtime updates and the conflict flow) against Supabase. In demo mode the conflict flow was tested with a simulated second device.
 
+## Two states (0.3.1)
+- [ ] **Run `supabase/migrations/0005_two_states.sql`** in the live Supabase project before publishing 0.3.1.
+- [x] **Placing and states stay separate** (owner, 2026-12-04): the state is always set by hand; placing or unplacing a satka does not change it.
+
 ## Placement by scanning (0.3.0)
-- [ ] **Run `supabase/migrations/0004_scan_placement.sql`** in the live Supabase project before publishing 0.3.0. Until then, moves from the new app are refused as a temporary error; they stay queued on the phone and are not lost.
+- [x] **`supabase/migrations/0004_scan_placement.sql`** run in the live Supabase project, and 0.3.0 published (2026-12-04).
 - [ ] **Label material test:** 5–10 position labels in 2 materials, for a month at sea, before ordering all 600 (see DECISIONS 25).
-- [ ] **Scanning in real conditions** (sunlight, wet labels, rocking boat) is not tested yet. In demo mode, placing, the occupied-position question and position labels were tested with manual code entry.
+- [x] **Scanning on the owner's phone** (2026-12-04): creating a satka on shore, scanning a position label and a satka label, and the occupied-position question all worked.
+- [ ] **Scanning in real conditions at sea** (sunlight, wet labels, rocking boat) is not tested yet.
 
 ## Known limitations
 - **Free-tier Supabase pauses a project after 7 days without any requests.** Daily use prevents this. If it happens, press "Restore" in the dashboard.

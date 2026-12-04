@@ -73,7 +73,7 @@ function AddOne() {
   const [where, setWhere] = useState<Where>(urlPos ? 'placed' : 'unplaced');
   const [pos, setPos] = useState<Position | null>(urlPos);
   const [size, setSize] = useState<Size | null>(null);
-  const [status, setStatus] = useState<Status>('newly_sorted');
+  const [status, setStatus] = useState<Status>(urlPos ? 'in_water' : 'on_land');
   const [date, setDate] = useState(todayISO());
 
   const value = pos ?? firstFree(occupancy, 1) ?? { line: 1, section: 1, slot: 1 };
@@ -98,7 +98,7 @@ function AddOne() {
   return (
     <>
       <h2 style={{ fontSize: '1.05rem' }}>1. Къде?</h2>
-      <WherePicker value={where} onChange={setWhere} placedLabel="Направо на позиция" />
+      <WherePicker value={where} onChange={(w) => { setWhere(w); setStatus(w === 'placed' ? 'in_water' : 'on_land'); }} placedLabel="Направо на позиция" />
       {where === 'placed' && <PositionPicker value={value} onChange={setPos} occupancy={occupancy} />}
       {taken && <div className="banner danger">{t.errors.POSITION_TAKEN}</div>}
       <h2 style={{ fontSize: '1.05rem' }}>2. Какво?</h2>
@@ -129,7 +129,7 @@ function AddMany() {
   const [to, setTo] = useState(SECTION_COUNT);
   const [slots, setSlots] = useState<number[]>([1, 2, 3, 4]);
   const [size, setSize] = useState<Size | null>(null);
-  const [status, setStatus] = useState<Status>('newly_sorted');
+  const [status, setStatus] = useState<Status>('on_land');
   const [date, setDate] = useState(todayISO());
 
   const lo = Math.min(from, to);
@@ -175,7 +175,7 @@ function AddMany() {
   const sectionOptions = Array.from({ length: SECTION_COUNT }, (_, i) => i + 1);
   return (
     <>
-      <WherePicker value={where} onChange={setWhere} placedLabel="Направо на линия (по позиции)" />
+      <WherePicker value={where} onChange={(w) => { setWhere(w); setStatus(w === 'placed' ? 'in_water' : 'on_land'); }} placedLabel="Направо на линия (по позиции)" />
       {where === 'unplaced' ? (
         <label className="field">Брой сатки
           <input type="number" inputMode="numeric" min={1} max={MAX_UNPLACED} value={count} onChange={(e) => setCount(e.target.value)} />

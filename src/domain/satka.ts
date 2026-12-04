@@ -1,4 +1,4 @@
-import type { Size, Status } from '../config/categories';
+import { normaliseStatus, type Size, type Status } from '../config/categories';
 import { isValidPosition, samePosition, type Position } from './position';
 import { isISODate, todayISO } from './dates';
 
@@ -89,6 +89,9 @@ export function occupiedPolicy(op: Extract<Op, { kind: 'move' }>): OccupiedPolic
   return o.occupied ?? (o.swap ? 'swap' : 'error');
 }
 
+/** Accepts statuses from older app versions (see normaliseStatus). */
+const asStatus = (v: unknown): Status => normaliseStatus(v) ?? 'in_water';
+
 function checkDate(d: string) {
   if (!isISODate(d) || d < '2000-01-01' || d > todayISO(new Date(Date.now() + 86400000))) throw new DomainError('INVALID_DATE');
 }
@@ -116,7 +119,7 @@ export function applyOp(satki: ReadonlyMap<string, Satka>, op: Op, nowISO: strin
       }
       checkDate(op.processedOn);
       return [{
-        id: op.satkaId, code: null, size: op.size, status: op.status, position: op.position,
+        id: op.satkaId, code: null, size: op.size, status: asStatus(op.status), position: op.position,
         lastProcessedOn: op.processedOn, archivedAt: null, archiveReason: null, createdAt: nowISO, updatedAt: nowISO,
       }];
     }
@@ -125,7 +128,7 @@ export function applyOp(satki: ReadonlyMap<string, Satka>, op: Op, nowISO: strin
       const s = get(op.satkaId);
       if (!isActive(s)) throw new DomainError('ARCHIVED');
       if (op.processedOn < s.lastProcessedOn) return []; // a newer processing already exists
-      return [touch(s, { status: op.status, size: op.size ?? s.size, lastProcessedOn: op.processedOn })];
+      return [touch(s, { status: asStatus(op.status), size: op.size ?? s.size, lastProcessedOn: op.processedOn })];
     }
     case 'move': {
       if (!isValidPosition(op.position)) throw new DomainError('INVALID_POSITION');
@@ -150,7 +153,7 @@ export function applyOp(satki: ReadonlyMap<string, Satka>, op: Op, nowISO: strin
       if (!op.reason.trim()) throw new DomainError('REASON_REQUIRED');
       checkDate(op.processedOn);
       const s = get(op.satkaId);
-      return [touch(s, { size: op.size, status: op.status, lastProcessedOn: op.processedOn })];
+      return [touch(s, { size: op.size, status: asStatus(op.status), lastProcessedOn: op.processedOn })];
     }
   }
 }

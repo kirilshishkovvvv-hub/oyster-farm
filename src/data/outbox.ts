@@ -1,3 +1,4 @@
+import { normaliseStatus } from '../config/categories';
 import { applyOp, localEvent, type ErrorCode, type Op, type Satka } from '../domain/satka';
 import { satkaFromRow } from './mappers';
 import { db as defaultDb, type FarmDb } from './localDb';
@@ -25,7 +26,9 @@ export class TransientError extends Error {}
  */
 export async function recompute(database: FarmDb = defaultDb): Promise<void> {
   await database.transaction('rw', [database.remote, database.satki, database.outbox], async () => {
-    const map = new Map<string, Satka>((await database.remote.toArray()).map((s) => [s.id, s]));
+    // Rows saved on this device before the move to two states may still hold old values.
+    const map = new Map<string, Satka>((await database.remote.toArray())
+      .map((s) => [s.id, { ...s, status: normaliseStatus(s.status) ?? 'in_water' }]));
     const pending = await database.outbox.where('state').equals('pending').sortBy('seq');
     for (const e of pending) {
       try {

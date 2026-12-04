@@ -1,3 +1,4 @@
+import { normaliseStatus } from '../src/config/categories';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAPS_M, POSITION_COUNT, SECTION_COUNT } from '../src/config/farm';
 import { bearing, buoyLatLngs, buoyOffsets, distance, lineLength, slotLatLng, slotOffset } from '../src/domain/geometry';
@@ -12,7 +13,7 @@ const TODAY = todayISO();
 
 function satka(id: string, code: string | null, line: number, section: number, slot: number, extra: Partial<Satka> = {}): Satka {
   return {
-    id, code, size: 'small', status: 'sorted', position: { line, section, slot }, lastProcessedOn: '2026-01-10',
+    id, code, size: 'small', status: 'in_water', position: { line, section, slot }, lastProcessedOn: '2026-01-10',
     archivedAt: null, archiveReason: null, createdAt: '', updatedAt: '', ...extra,
   };
 }
@@ -107,7 +108,7 @@ describe('applyOp', () => {
 
   it('creates in a free slot and rejects an occupied one', () => {
     const a = satka('a', 'SAT-00001', 1, 1, 1);
-    const op: Op = { ...base, kind: 'create', satkaId: 'b', size: 'spat', status: 'newly_sorted', position: { line: 1, section: 1, slot: 2 }, processedOn: TODAY };
+    const op: Op = { ...base, kind: 'create', satkaId: 'b', size: 'spat', status: 'in_water', position: { line: 1, section: 1, slot: 2 }, processedOn: TODAY };
     const [b] = applyOp(mapOf(a), op);
     expect(b.code).toBeNull();
     expect(displayCode(b)).toMatch(/^НОВА-/);
@@ -116,7 +117,7 @@ describe('applyOp', () => {
 
   it('lets a replacement use the slot of an archived satka', () => {
     const a = satka('a', 'SAT-00001', 1, 1, 1, { archivedAt: '2026-10-01', archiveReason: 'Изгубена' });
-    const op: Op = { ...base, kind: 'create', satkaId: 'b', size: 'spat', status: 'sorted', position: { line: 1, section: 1, slot: 1 }, processedOn: TODAY };
+    const op: Op = { ...base, kind: 'create', satkaId: 'b', size: 'spat', status: 'in_water', position: { line: 1, section: 1, slot: 1 }, processedOn: TODAY };
     expect(applyOp(mapOf(a), op)).toHaveLength(1);
   });
 
@@ -124,12 +125,12 @@ describe('applyOp', () => {
     const a = satka('a', 'SAT-00001', 1, 1, 1);
     const [p] = applyOp(mapOf(a), { ...base, kind: 'process', satkaId: 'a', status: 'on_land', size: 'large', processedOn: '2026-02-01' });
     expect(p).toMatchObject({ status: 'on_land', size: 'large', lastProcessedOn: '2026-02-01' });
-    expect(applyOp(mapOf(p), { ...base, kind: 'process', satkaId: 'a', status: 'sorted', size: null, processedOn: '2026-01-20' })).toEqual([]);
+    expect(applyOp(mapOf(p), { ...base, kind: 'process', satkaId: 'a', status: 'in_water', size: null, processedOn: '2026-01-20' })).toEqual([]);
   });
 
   it('rejects a future processing date', () => {
     const a = satka('a', 'SAT-00001', 1, 1, 1);
-    expectCode(() => applyOp(mapOf(a), { ...base, kind: 'process', satkaId: 'a', status: 'sorted', size: null, processedOn: '2099-01-01' }), 'INVALID_DATE');
+    expectCode(() => applyOp(mapOf(a), { ...base, kind: 'process', satkaId: 'a', status: 'in_water', size: null, processedOn: '2099-01-01' }), 'INVALID_DATE');
   });
 
   it('moves, swaps, and refuses occupied targets unless the user chose', () => {
@@ -171,12 +172,12 @@ describe('applyOp', () => {
     expectCode(() => applyOp(mapOf(a), { ...base, kind: 'archive', satkaId: 'a', reason: '  ' }), 'REASON_REQUIRED');
     const [x] = applyOp(mapOf(a), { ...base, kind: 'archive', satkaId: 'a', reason: 'Изгубена' });
     expect(x.archivedAt).not.toBeNull();
-    expectCode(() => applyOp(mapOf(x), { ...base, kind: 'process', satkaId: 'a', status: 'sorted', size: null, processedOn: TODAY }), 'ARCHIVED');
+    expectCode(() => applyOp(mapOf(x), { ...base, kind: 'process', satkaId: 'a', status: 'in_water', size: null, processedOn: TODAY }), 'ARCHIVED');
   });
 
   it('corrects regardless of dates (admin)', () => {
     const a = satka('a', 'SAT-00001', 1, 1, 1, { lastProcessedOn: '2026-05-01' });
-    const [x] = applyOp(mapOf(a), { kind: 'correct', opId: 'c', satkaId: 'a', size: 'xl', status: 'sorted', processedOn: '2026-04-01', reason: 'грешка' });
+    const [x] = applyOp(mapOf(a), { kind: 'correct', opId: 'c', satkaId: 'a', size: 'xl', status: 'in_water', processedOn: '2026-04-01', reason: 'грешка' });
     expect(x).toMatchObject({ size: 'xl', lastProcessedOn: '2026-04-01' });
   });
 });
@@ -221,5 +222,21 @@ describe('dates', () => {
     expect(isISODate('2026-02-30')).toBe(false);
     expect(daysBetween('2026-10-01', '2026-10-28')).toBe(27);
     expect(todayISO(new Date(2026, 0, 2, 0, 30))).toBe('2026-01-02');
+  });
+});
+
+describe('two states (На суша / На вода)', () => {
+  it('turns the old states into На вода', () => {
+    expect(normaliseStatus('on_land')).toBe('on_land');
+    expect(normaliseStatus('in_water')).toBe('in_water');
+    expect(normaliseStatus('newly_sorted')).toBe('in_water');
+    expect(normaliseStatus('sorted')).toBe('in_water');
+    expect(normaliseStatus('???')).toBeNull();
+  });
+
+  it('applies a change queued by an older app version with an old state', () => {
+    const a = satka('a', 'SAT-00001', 1, 1, 1, { status: 'on_land' });
+    const legacy = { kind: 'process', opId: 'p', satkaId: 'a', status: 'sorted', size: null, processedOn: TODAY, performedAt: '', note: '' } as unknown as Op;
+    expect(applyOp(mapOf(a), legacy)[0].status).toBe('in_water');
   });
 });

@@ -1,5 +1,5 @@
 // Conversions between database rows (snake_case) and app objects.
-import { isSize, isStatus } from '../config/categories';
+import { isSize, normaliseStatus } from '../config/categories';
 import type { Position } from '../domain/position';
 import type { EventKind, Satka, SatkaEvent, SatkaSnapshot } from '../domain/satka';
 import type { FarmSettings, Line, Profile } from './types';
@@ -16,7 +16,7 @@ export function satkaFromRow(r: Row): Satka {
     id: r.id,
     code: r.code,
     size: r.size,
-    status: r.status,
+    status: normaliseStatus(r.status) ?? 'in_water',
     position: rowPosition(r),
     lastProcessedOn: r.last_processed_on,
     archivedAt: r.archived_at ?? null,
@@ -30,7 +30,8 @@ function snapshotFromJson(j: Row | null): Partial<SatkaSnapshot> | null {
   if (!j) return null;
   const out: Partial<SatkaSnapshot> = {};
   if (isSize(j.size)) out.size = j.size;
-  if (isStatus(j.status)) out.status = j.status;
+  const status = normaliseStatus(j.status);
+  if (status) out.status = status;
   if ('line_no' in j) out.position = rowPosition(j);
   if (j.last_processed_on) out.lastProcessedOn = j.last_processed_on;
   if (j.archive_reason) out.archiveReason = j.archive_reason;

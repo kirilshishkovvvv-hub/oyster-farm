@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 — 2026-12-04
+- **Two states only: На суша and На вода.** Новосортирана and Сортирана became На вода, also in history and in changes still queued on phones. New satki start as На суша on shore and На вода on a position.
+- **Database:** new migration `0005_two_states.sql`, to run in Supabase before publishing this version.
+
 ## 0.3.0 — 2026-12-04
 - **Placement by scanning.** Each position has its own QR label (`L3-S12-P1`). Scanning a position label and a satka label, in either order, puts the satka there. The camera stays on for the next pair, with vibration and a green confirmation. Manual entry accepts both kinds of code.
 - **Satki without a position** („на брега“). New satki can be created on shore, one or many at once, labelled, and placed at sea later. Inventory shows them under „Без позиция“.

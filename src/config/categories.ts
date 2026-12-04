@@ -21,14 +21,24 @@ export const SIZE_INFO: Record<Size, SizeInfo> = {
   xl:     { label: 'Едри',             letter: 'Е', color: '#EA580C', textColor: '#FFFFFF' },
 };
 
-export const STATUSES = ['on_land', 'newly_sorted', 'sorted'] as const;
+export const STATUSES = ['on_land', 'in_water'] as const;
 export type Status = (typeof STATUSES)[number];
 
 export const STATUS_LABEL: Record<Status, string> = {
   on_land: 'На суша',
-  newly_sorted: 'Новосортирана',
-  sorted: 'Сортирана',
+  in_water: 'На вода',
 };
+
+/**
+ * Before 2026-12 there were three states; Новосортирана ('newly_sorted') and
+ * Сортирана ('sorted') both mean На вода now. Old values can still arrive from
+ * history entries and from changes queued on a phone by an older app version.
+ */
+export function normaliseStatus(v: unknown): Status | null {
+  if (v === 'on_land') return 'on_land';
+  if (v === 'in_water' || v === 'newly_sorted' || v === 'sorted') return 'in_water';
+  return null;
+}
 
 /** Suggested archive reasons; free text is also allowed. */
 export const ARCHIVE_REASONS = ['Изгубена', 'Повредена', 'Изведена от употреба'] as const;

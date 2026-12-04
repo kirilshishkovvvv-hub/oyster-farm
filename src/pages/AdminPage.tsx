@@ -87,7 +87,7 @@ function UserCard({ user, isMe, onSave }: { user: Profile; isMe: boolean; onSave
     <div className="card stack">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <b>{user.email}{isMe ? ' (вие)' : ''}</b>
-        <span className={`status-badge ${user.active ? 'status-newly_sorted' : 'status-on_land'}`}>{user.active ? 'Активен' : 'Чака одобрение'}</span>
+        <span className={`status-badge ${user.active ? 'status-in_water' : 'status-on_land'}`}>{user.active ? 'Активен' : 'Чака одобрение'}</span>
       </div>
       <label className="field">Име
         <div className="row" style={{ flexWrap: 'nowrap' }}>

@@ -102,8 +102,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 }
 .status-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-weight: 800; border: 2px solid; white-space: nowrap; }
 .status-on_land { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
-.status-newly_sorted { background: #e0eef6; color: var(--primary-dark); border-color: var(--primary); }
-.status-sorted { background: #eceff3; color: #1f2933; border-color: #6b7a88; }
+.status-in_water { background: #e0eef6; color: var(--primary-dark); border-color: var(--primary); }
 .status-archived { background: #e5e7eb; color: #374151; border-color: #374151; border-style: dashed; }
 
 /* ---------- forms ---------- */

@@ -14,9 +14,10 @@ You need: a GitHub account (you have it), a free Supabase account, and Node.js 2
    2. `supabase/migrations/0002_functions.sql`
    3. `supabase/migrations/0003_rls.sql`
    4. `supabase/migrations/0004_scan_placement.sql`
-   5. `supabase/seed.sql`
+   5. `supabase/migrations/0005_two_states.sql`
+   6. `supabase/seed.sql`
 
-   An existing project that already ran 0001–0003 only needs `0004_scan_placement.sql`. Run it **before** publishing the app version that uses scanning, because moves from the new app call the updated `move_satka`.
+   An existing project only needs the migrations it hasn't run yet. Run each one **before** publishing the app version that needs it (0004 for scanning, 0005 for the two states).
 4. Optional self-check: run `supabase/tests/checks.sql`. It should end with the notice `ALL CHECKS PASSED`. It leaves no data behind.
 5. **Authentication → Sign In / Providers → Email**:
    - Keep **Email** enabled.

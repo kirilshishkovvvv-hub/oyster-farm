@@ -1,4 +1,5 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { normaliseStatus } from '../config/categories';
 import { occupiedPolicy, type ErrorCode, type Op } from '../domain/satka';
 import { db, getMeta, setMeta } from './localDb';
 import { eventFromRow, lineFromRow, satkaFromRow, settingsFromRow } from './mappers';
@@ -22,13 +23,13 @@ function rpcCall(op: Op): [string, Record<string, unknown>] {
   switch (op.kind) {
     case 'create':
       return ['create_satka', {
-        p_op_id: op.opId, p_satka_id: op.satkaId, p_size: op.size, p_status: op.status,
+        p_op_id: op.opId, p_satka_id: op.satkaId, p_size: op.size, p_status: normaliseStatus(op.status),
         p_line: op.position?.line ?? null, p_section: op.position?.section ?? null, p_slot: op.position?.slot ?? null,
         p_processed_on: op.processedOn, p_performed_at: op.performedAt, p_note: op.note,
       }];
     case 'process':
       return ['process_satka', {
-        p_op_id: op.opId, p_satka_id: op.satkaId, p_status: op.status, p_size: op.size,
+        p_op_id: op.opId, p_satka_id: op.satkaId, p_status: normaliseStatus(op.status), p_size: op.size,
         p_processed_on: op.processedOn, p_performed_at: op.performedAt, p_note: op.note,
       }];
     case 'move':
@@ -39,7 +40,7 @@ function rpcCall(op: Op): [string, Record<string, unknown>] {
     case 'archive':
       return ['archive_satka', { p_op_id: op.opId, p_satka_id: op.satkaId, p_reason: op.reason, p_performed_at: op.performedAt, p_note: op.note }];
     case 'correct':
-      return ['correct_satka', { p_op_id: op.opId, p_satka_id: op.satkaId, p_size: op.size, p_status: op.status, p_processed_on: op.processedOn, p_reason: op.reason }];
+      return ['correct_satka', { p_op_id: op.opId, p_satka_id: op.satkaId, p_size: op.size, p_status: normaliseStatus(op.status), p_processed_on: op.processedOn, p_reason: op.reason }];
   }
 }
 

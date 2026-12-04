@@ -20,7 +20,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 do $$
 begin
   begin
-    perform public.create_satka(gen_random_uuid(), gen_random_uuid(), 'small', 'sorted', 6::smallint, 25::smallint, 1::smallint, current_date, now(), '');
+    perform public.create_satka(gen_random_uuid(), gen_random_uuid(), 'small', 'in_water', 6::smallint, 25::smallint, 1::smallint, current_date, now(), '');
     raise exception 'expected NOT_AUTHORIZED';
   exception when others then
     assert sqlerrm = 'NOT_AUTHORIZED', 'pending user blocked: ' || sqlerrm;
@@ -39,38 +39,38 @@ begin
   end if;
 
   s1 := public.create_satka('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
-                            'small', 'sorted', 6::smallint, 25::smallint, 1::smallint, current_date - 5, now(), '');
+                            'small', 'in_water', 6::smallint, 25::smallint, 1::smallint, current_date - 5, now(), '');
   assert s1.code ~ '^SAT-\d{5,}$', 'code issued by server';
 
   r := public.create_satka('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
-                           'small', 'sorted', 6::smallint, 25::smallint, 1::smallint, current_date - 5, now(), '');
+                           'small', 'in_water', 6::smallint, 25::smallint, 1::smallint, current_date - 5, now(), '');
   assert r.code = s1.code, 'create is idempotent';
   assert (select count(*) from public.satka_events where satka_id = s1.id) = 1, 'replay adds no event';
 
   begin
-    perform public.create_satka(gen_random_uuid(), gen_random_uuid(), 'large', 'sorted', 6::smallint, 25::smallint, 1::smallint, current_date, now(), '');
+    perform public.create_satka(gen_random_uuid(), gen_random_uuid(), 'large', 'in_water', 6::smallint, 25::smallint, 1::smallint, current_date, now(), '');
     raise exception 'expected POSITION_TAKEN';
   exception when others then
     assert sqlerrm = 'POSITION_TAKEN', 'duplicate position rejected: ' || sqlerrm;
   end;
 
   begin
-    perform public.create_satka(gen_random_uuid(), gen_random_uuid(), 'large', 'sorted', 7::smallint, 1::smallint, 1::smallint, current_date, now(), '');
+    perform public.create_satka(gen_random_uuid(), gen_random_uuid(), 'large', 'in_water', 7::smallint, 1::smallint, 1::smallint, current_date, now(), '');
     raise exception 'expected INVALID_POSITION';
   exception when others then
     assert sqlerrm = 'INVALID_POSITION', 'line 7 rejected: ' || sqlerrm;
   end;
 
   -- processing
-  r := public.process_satka(gen_random_uuid(), s1.id, 'newly_sorted', 'large', current_date, now(), '');
-  assert r.status = 'newly_sorted' and r.size = 'large' and r.last_processed_on = current_date, 'processed';
+  r := public.process_satka(gen_random_uuid(), s1.id, 'in_water', 'large', current_date, now(), '');
+  assert r.status = 'in_water' and r.size = 'large' and r.last_processed_on = current_date, 'processed';
   r := public.process_satka(gen_random_uuid(), s1.id, 'on_land', null, current_date - 3, now(), 'late sync');
-  assert r.status = 'newly_sorted', 'older processing does not overwrite newer state';
+  assert r.status = 'in_water', 'older processing does not overwrite newer state';
   assert (select count(*) from public.satka_events where satka_id = s1.id and kind = 'processed') = 2, 'older processing still in history';
 
   -- moving and swapping
   s2 := public.create_satka(gen_random_uuid(), '20000000-0000-0000-0000-000000000002',
-                            'spat', 'sorted', 6::smallint, 25::smallint, 2::smallint, current_date, now(), '');
+                            'spat', 'in_water', 6::smallint, 25::smallint, 2::smallint, current_date, now(), '');
   begin
     perform public.move_satka(gen_random_uuid(), s1.id, 6::smallint, 25::smallint, 2::smallint, now(), '', 'error');
     raise exception 'expected POSITION_TAKEN';
@@ -92,7 +92,7 @@ begin
 
   -- worker cannot correct
   begin
-    perform public.correct_satka(gen_random_uuid(), s1.id, 'xl', 'sorted', current_date, 'fix');
+    perform public.correct_satka(gen_random_uuid(), s1.id, 'xl', 'in_water', current_date, 'fix');
     raise exception 'expected NOT_ADMIN';
   exception when others then
     assert sqlerrm = 'NOT_ADMIN', 'worker cannot correct: ' || sqlerrm;
@@ -102,13 +102,13 @@ begin
   r := public.archive_satka(gen_random_uuid(), s2.id, 'Изгубена', now(), '');
   assert r.archived_at is not null, 'archived';
   begin
-    perform public.process_satka(gen_random_uuid(), s2.id, 'sorted', null, current_date, now(), '');
+    perform public.process_satka(gen_random_uuid(), s2.id, 'in_water', null, current_date, now(), '');
     raise exception 'expected ARCHIVED';
   exception when others then
     assert sqlerrm = 'ARCHIVED', 'archived satka cannot be processed: ' || sqlerrm;
   end;
   s3 := public.create_satka(gen_random_uuid(), '20000000-0000-0000-0000-000000000003',
-                            'spat', 'sorted', 6::smallint, 25::smallint, 1::smallint, current_date, now(), 'replacement');
+                            'spat', 'in_water', 6::smallint, 25::smallint, 1::smallint, current_date, now(), 'replacement');
   assert s3.code <> s2.code and s3.code <> s1.code, 'replacement gets a new code';
 
   -- no direct writes

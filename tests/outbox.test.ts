@@ -12,7 +12,7 @@ beforeEach(() => {
 
 const today = todayISO();
 const create = (satkaId: string, opId: string, slot = 1): Op => ({
-  kind: 'create', opId, satkaId, size: 'small', status: 'newly_sorted', position: { line: 1, section: 1, slot },
+  kind: 'create', opId, satkaId, size: 'small', status: 'in_water', position: { line: 1, section: 1, slot },
   processedOn: today, performedAt: new Date().toISOString(), note: '',
 });
 
@@ -30,7 +30,7 @@ function fakeServer(opts: { reject?: (op: Op) => string | null; offline?: () => 
       if (!codes.has(op.satkaId)) codes.set(op.satkaId, `SAT-${String(++seq).padStart(5, '0')}`);
       const pos = op.kind === 'create' || op.kind === 'move' ? op.position : { line: 1, section: 1, slot: 1 };
       return {
-        id: op.satkaId, code: codes.get(op.satkaId), size: 'small', status: op.kind === 'process' ? op.status : 'newly_sorted',
+        id: op.satkaId, code: codes.get(op.satkaId), size: 'small', status: op.kind === 'process' ? op.status : 'in_water',
         line_no: pos?.line ?? null, section: pos?.section ?? null, slot: pos?.slot ?? null, last_processed_on: today,
         archived_at: null, archive_reason: null, created_at: '', updated_at: '',
       };
@@ -58,7 +58,7 @@ describe('outbox', () => {
   it('sends in order and stores the server-issued code', async () => {
     const { transport, seen } = fakeServer();
     await enqueue(create('s1', 'o1'), '', db);
-    await enqueue({ kind: 'process', opId: 'o2', satkaId: 's1', status: 'sorted', size: null, processedOn: today, performedAt: '', note: '' }, '', db);
+    await enqueue({ kind: 'process', opId: 'o2', satkaId: 's1', status: 'in_water', size: null, processedOn: today, performedAt: '', note: '' }, '', db);
     const res = await flush(transport, db);
     expect(res).toEqual({ sent: 2, failed: 0, transientError: null });
     expect(seen).toEqual(['o1', 'o2']);
